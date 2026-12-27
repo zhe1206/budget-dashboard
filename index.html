@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>個人月收支預算與緊急預備金診斷儀表板</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頁首操作列 -->
+    <header class="site-header">
+      <div class="header-intro">
+        <div class="badge-row">
+          <span class="demo-badge">假資料展示模式</span>
+          <span class="storage-badge">資料僅存本機瀏覽器</span>
+        </div>
+        <h1>個人月收支預算與緊急預備金診斷儀表板</h1>
+        <p class="header-subtitle">
+          依據 50/30/20 法則檢視月收支配置、計算儲蓄率，並追蹤 3～6 個月緊急預備金達成進度。
+        </p>
+      </div>
+      <div class="header-actions" role="group" aria-label="範例資料操作">
+        <button type="button" id="btn-load-case-a" class="btn btn-secondary">
+          載入案例 A（健康）
+        </button>
+        <button type="button" id="btn-load-case-b" class="btn btn-secondary">
+          載入案例 B（超支）
+        </button>
+        <button type="button" id="btn-reset-data" class="btn btn-outline-danger">
+          一鍵重設假資料
+        </button>
+      </div>
+    </header>
+
+    <main class="dashboard-main">
+      <!-- 警示通知橫幅（預設隱藏，超支或未達標時顯示） -->
+      <div id="alert-banner" class="alert-banner" role="alert" aria-live="polite" hidden>
+        <span class="alert-icon" aria-hidden="true">!</span>
+        <p id="alert-banner-text" class="alert-text"></p>
+      </div>
+
+      <!-- 基礎數值設定區 -->
+      <section class="card settings-card" aria-labelledby="settings-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="settings-heading">基礎數值設定</h2>
+            <p class="section-desc">
+              輸入單一月收入與目前預備金餘額，調整後會自動重算並儲存於瀏覽器。
+            </p>
+          </div>
+          <p class="formula-note">
+            口徑說明：總流出／總支出＝必要開支＋娛樂想要＋儲蓄投資
+          </p>
+        </div>
+
+        <div class="settings-grid">
+          <div class="field-group">
+            <label for="input-monthly-income">月收入（NT$）</label>
+            <input
+              type="number"
+              id="input-monthly-income"
+              class="text-input"
+              min="0"
+              step="1"
+              inputmode="numeric"
+              placeholder="例如：60000"
+              aria-describedby="income-hint"
+            />
+            <span id="income-hint" class="field-hint">作為儲蓄率與 50/30/20 比例分母；若為 0 則比例顯示 0.0%。</span>
+          </div>
+
+          <div class="field-group">
+            <label for="input-emergency-fund">目前緊急預備金餘額（NT$）</label>
+            <input
+              type="number"
+              id="input-emergency-fund"
+              class="text-input"
+              min="0"
+              step="1"
+              inputmode="numeric"
+              placeholder="例如：90000"
+              aria-describedby="ef-input-hint"
+            />
+            <span id="ef-input-hint" class="field-hint">可隨時動用的現金或活存金額，用於計算 3M / 6M 達成率。</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI 總覽卡片區 -->
+      <section class="kpi-grid" aria-label="每月收支關鍵指標">
+        <article id="kpi-income-card" class="card kpi-card">
+          <span class="kpi-label">總收入</span>
+          <p id="kpi-income" class="kpi-value">NT$ 0</p>
+          <span class="kpi-meta">單一月收入基準</span>
+        </article>
+
+        <article id="kpi-expense-card" class="card kpi-card">
+          <span class="kpi-label">總流出／總支出</span>
+          <p id="kpi-expense" class="kpi-value">NT$ 0</p>
+          <span class="kpi-meta">必要＋娛樂＋儲蓄投資</span>
+        </article>
+
+        <article id="kpi-balance-card" class="card kpi-card">
+          <span class="kpi-label">未分配結餘</span>
+          <p id="kpi-balance" class="kpi-value">NT$ 0</p>
+          <span id="kpi-balance-meta" class="kpi-meta">總收入 − 總流出</span>
+        </article>
+
+        <article id="kpi-savings-rate-card" class="card kpi-card">
+          <span class="kpi-label">儲蓄率</span>
+          <p id="kpi-savings-rate" class="kpi-value">0.0%</p>
+          <span id="kpi-savings-rate-meta" class="kpi-meta">未分配結餘 ÷ 月收入</span>
+        </article>
+      </section>
+
+      <!-- 50/30/20 法則診斷與圓餅圖 -->
+      <section class="analytics-grid" aria-label="50/30/20 配置分析與圖表">
+        <article class="card rule-card" aria-labelledby="rule-heading">
+          <div class="section-header">
+            <div>
+              <h2 id="rule-heading">50/30/20 法則對照</h2>
+              <p class="section-desc">
+                比例以「月收入」為分母：必要上限 50%、娛樂上限 30%、儲蓄投資下限 20%。
+              </p>
+            </div>
+          </div>
+
+          <div class="rule-list">
+            <!-- 必要開支 -->
+            <div class="rule-item" data-category="needs">
+              <div class="rule-item-top">
+                <div class="rule-title-group">
+                  <span class="cat-dot cat-needs" aria-hidden="true"></span>
+                  <span class="rule-name">必要開支（Needs）</span>
+                  <span id="rule-badge-needs" class="status-badge status-neutral">待計算</span>
+                </div>
+                <div class="rule-values">
+                  <span id="rule-amount-needs" class="rule-amount">NT$ 0</span>
+                  <span id="rule-percent-needs" class="rule-percent">0.0%</span>
+                </div>
+              </div>
+              <div class="progress-track has-marker" aria-hidden="true">
+                <div id="rule-bar-needs" class="progress-fill fill-needs" style="width: 0%"></div>
+                <span class="target-marker" style="left: 50%"></span>
+              </div>
+              <div class="rule-item-bottom">
+                <span id="rule-hint-needs" class="rule-hint">建議上限 50.0%（超過標示紅字警示）</span>
+                <span class="rule-target">目標 ≤ 50%</span>
+              </div>
+            </div>
+
+            <!-- 娛樂想要 -->
+            <div class="rule-item" data-category="wants">
+              <div class="rule-item-top">
+                <div class="rule-title-group">
+                  <span class="cat-dot cat-wants" aria-hidden="true"></span>
+                  <span class="rule-name">娛樂想要（Wants）</span>
+                  <span id="rule-badge-wants" class="status-badge status-neutral">待計算</span>
+                </div>
+                <div class="rule-values">
+                  <span id="rule-amount-wants" class="rule-amount">NT$ 0</span>
+                  <span id="rule-percent-wants" class="rule-percent">0.0%</span>
+                </div>
+              </div>
+              <div class="progress-track has-marker" aria-hidden="true">
+                <div id="rule-bar-wants" class="progress-fill fill-wants" style="width: 0%"></div>
+                <span class="target-marker" style="left: 30%"></span>
+              </div>
+              <div class="rule-item-bottom">
+                <span id="rule-hint-wants" class="rule-hint">建議上限 30.0%（超過標示紅字警示）</span>
+                <span class="rule-target">目標 ≤ 30%</span>
+              </div>
+            </div>
+
+            <!-- 儲蓄投資 -->
+            <div class="rule-item" data-category="savings">
+              <div class="rule-item-top">
+                <div class="rule-title-group">
+                  <span class="cat-dot cat-savings" aria-hidden="true"></span>
+                  <span class="rule-name">儲蓄投資（Savings）</span>
+                  <span id="rule-badge-savings" class="status-badge status-neutral">待計算</span>
+                </div>
+                <div class="rule-values">
+                  <span id="rule-amount-savings" class="rule-amount">NT$ 0</span>
+                  <span id="rule-percent-savings" class="rule-percent">0.0%</span>
+                </div>
+              </div>
+              <div class="progress-track has-marker" aria-hidden="true">
+                <div id="rule-bar-savings" class="progress-fill fill-savings" style="width: 0%"></div>
+                <span class="target-marker" style="left: 20%"></span>
+              </div>
+              <div class="rule-item-bottom">
+                <span id="rule-hint-savings" class="rule-hint">建議下限 20.0%（達標或超過視為良好）</span>
+                <span class="rule-target">目標 ≥ 20%</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- SVG 甜甜圈圖卡片 -->
+        <article class="card chart-card" aria-labelledby="chart-heading">
+          <div class="section-header">
+            <div>
+              <h2 id="chart-heading">三大分類支出佔比</h2>
+              <p class="section-desc">僅呈現必要開支、娛樂想要與儲蓄投資三類結構。</p>
+            </div>
+          </div>
+
+          <div id="chart-container" class="chart-container" role="img" aria-label="三大分類支出佔比甜甜圈圖">
+            <div class="chart-placeholder">
+              <span class="chart-placeholder-label">圖表區域</span>
+              <span class="chart-placeholder-sub">載入腳本後繪製</span>
+            </div>
+          </div>
+
+          <ul id="chart-legend" class="chart-legend" aria-label="圖表圖例">
+            <li class="legend-item">
+              <span class="cat-dot cat-needs" aria-hidden="true"></span>
+              <span class="legend-label">必要開支</span>
+              <span id="legend-value-needs" class="legend-value">NT$ 0（0.0%）</span>
+            </li>
+            <li class="legend-item">
+              <span class="cat-dot cat-wants" aria-hidden="true"></span>
+              <span class="legend-label">娛樂想要</span>
+              <span id="legend-value-wants" class="legend-value">NT$ 0（0.0%）</span>
+            </li>
+            <li class="legend-item">
+              <span class="cat-dot cat-savings" aria-hidden="true"></span>
+              <span class="legend-label">儲蓄投資</span>
+              <span id="legend-value-savings" class="legend-value">NT$ 0（0.0%）</span>
+            </li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- 緊急預備金診斷區 -->
+      <section class="card ef-card" aria-labelledby="ef-heading">
+        <div class="section-header ef-header">
+          <div>
+            <h2 id="ef-heading">緊急預備金診斷（3～6 個月必要支出）</h2>
+            <p class="section-desc">
+              以每月「必要開支」合計計算安全水位，建議先達成 3 個月基本目標，再邁向 6 個月。
+            </p>
+          </div>
+          <div class="ef-summary-pills">
+            <span class="summary-pill">
+              目前預備金：<strong id="ef-current-display">NT$ 0</strong>
+            </span>
+            <span class="summary-pill">
+              每月必要開支：<strong id="ef-monthly-needs-display">NT$ 0</strong>
+            </span>
+          </div>
+        </div>
+
+        <p id="ef-zero-notice" class="info-notice" hidden>
+          尚無必要開支，無法計算 3 個月與 6 個月預備金目標，進度條暫顯示為 0.0%。
+        </p>
+
+        <div class="ef-grid">
+          <article id="ef-card-3m" class="ef-goal-card">
+            <div class="ef-goal-top">
+              <div>
+                <h3 class="ef-goal-title">3 個月目標（基本水位）</h3>
+                <p id="ef-target-3m" class="ef-target-amount">NT$ 0</p>
+              </div>
+              <span id="ef-badge-3m" class="status-badge status-neutral">待計算</span>
+            </div>
+            <div class="progress-track progress-track-lg" aria-hidden="true">
+              <div id="ef-bar-3m" class="progress-fill fill-brand" style="width: 0%"></div>
+            </div>
+            <div class="ef-goal-bottom">
+              <span id="ef-note-3m" class="ef-note">尚未設定目標金額</span>
+              <span id="ef-percent-3m" class="ef-percent">0.0%</span>
+            </div>
+          </article>
+
+          <article id="ef-card-6m" class="ef-goal-card">
+            <div class="ef-goal-top">
+              <div>
+                <h3 class="ef-goal-title">6 個月目標（安心水位）</h3>
+                <p id="ef-target-6m" class="ef-target-amount">NT$ 0</p>
+              </div>
+              <span id="ef-badge-6m" class="status-badge status-neutral">待計算</span>
+            </div>
+            <div class="progress-track progress-track-lg" aria-hidden="true">
+              <div id="ef-bar-6m" class="progress-fill fill-savings" style="width: 0%"></div>
+            </div>
+            <div class="ef-goal-bottom">
+              <span id="ef-note-6m" class="ef-note">尚未設定目標金額</span>
+              <span id="ef-percent-6m" class="ef-percent">0.0%</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 收支紀錄管理區 -->
+      <section class="card records-card" aria-labelledby="records-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="records-heading">收支紀錄明細</h2>
+            <p class="section-desc">
+              本版提供新增與刪除功能，涵蓋必要開支、娛樂想要、儲蓄投資三大分類。
+            </p>
+          </div>
+          <div class="records-stats">
+            <span class="summary-pill">共 <strong id="record-count">0</strong> 筆</span>
+            <span class="summary-pill">合計 <strong id="record-total">NT$ 0</strong></span>
+          </div>
+        </div>
+
+        <!-- 新增紀錄表單 -->
+        <form id="record-form" class="record-form" novalidate>
+          <div class="field-group field-title">
+            <label for="record-title">項目名稱 <span class="required-mark" aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="record-title"
+              class="text-input"
+              maxlength="40"
+              placeholder="例如：房租、餐費、定期定額"
+              required
+            />
+          </div>
+
+          <div class="field-group field-category">
+            <label for="record-category">分類 <span class="required-mark" aria-hidden="true">*</span></label>
+            <select id="record-category" class="select-input" required>
+              <option value="needs">必要開支（Needs）</option>
+              <option value="wants">娛樂想要（Wants）</option>
+              <option value="savings">儲蓄投資（Savings）</option>
+            </select>
+          </div>
+
+          <div class="field-group field-amount">
+            <label for="record-amount">金額（NT$） <span class="required-mark" aria-hidden="true">*</span></label>
+            <input
+              type="number"
+              id="record-amount"
+              class="text-input"
+              min="1"
+              step="1"
+              inputmode="numeric"
+              placeholder="例如：12000"
+              required
+            />
+          </div>
+
+          <div class="field-group field-note">
+            <label for="record-note">備註（選填）</label>
+            <input
+              type="text"
+              id="record-note"
+              class="text-input"
+              maxlength="60"
+              placeholder="選填說明"
+            />
+          </div>
+
+          <div class="field-group field-submit">
+            <button type="submit" id="btn-add-record" class="btn btn-primary btn-block">
+              ＋ 新增紀錄
+            </button>
+          </div>
+        </form>
+
+        <p id="record-form-error" class="form-error" role="alert" hidden></p>
+
+        <!-- 紀錄清單表格 -->
+        <div class="table-wrapper">
+          <table class="records-table" aria-label="收支紀錄清單">
+            <thead>
+              <tr>
+                <th scope="col">項目名稱</th>
+                <th scope="col">分類</th>
+                <th scope="col">備註</th>
+                <th scope="col" class="col-amount">金額</th>
+                <th scope="col" class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody id="records-tbody">
+              <!-- 由 JavaScript 安全建立列節點 -->
+            </tbody>
+          </table>
+        </div>
+
+        <div id="records-empty" class="empty-state">
+          <p class="empty-state-title">目前尚無收支紀錄</p>
+          <p class="empty-state-desc">
+            請使用上方表單新增一筆紀錄，或點擊頁首「載入案例 A（健康）」快速體驗。
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <!-- 頁尾說明 -->
+    <footer class="site-footer">
+      <p>
+        本頁面僅供個人預算檢視與財金課程展示，全程使用假資料；所有資料僅保存於您的瀏覽器
+        <code>localStorage</code>（鍵名前綴：<code>budget_</code>），不會上傳至任何伺服器。
+      </p>
+    </footer>
+  </div>
+
+  <!-- 依序引入資料、計算、圖表與主程式模組 -->
+  <script src="js/data.js" defer></script>
+  <script src="js/calc.js" defer></script>
+  <script src="js/chart.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
