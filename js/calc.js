@@ -269,11 +269,135 @@
     };
   }
 
+  function simulateGoal(goal, baselineMonthly, acceleratedMonthly) {
+    if (!goal || !goal.target) {
+      return {
+        months: goal ? goal.months : 0,
+        target: 0,
+        shortfall: 0,
+        achieved: false,
+        hasNeeds: false,
+        status: 'no-needs',
+        baselineMonths: null,
+        acceleratedMonths: null,
+        monthsSaved: null
+      };
+    }
+
+    if (goal.achieved || goal.shortfall <= 0) {
+      return {
+        months: goal.months,
+        target: goal.target,
+        shortfall: 0,
+        achieved: true,
+        hasNeeds: true,
+        status: 'achieved',
+        baselineMonths: 0,
+        acceleratedMonths: 0,
+        monthsSaved: 0
+      };
+    }
+
+    var baselineMonths =
+      baselineMonthly > 0 ? Math.ceil(goal.shortfall / baselineMonthly) : null;
+    var acceleratedMonths =
+      acceleratedMonthly > 0 ? Math.ceil(goal.shortfall / acceleratedMonthly) : null;
+    var monthsSaved =
+      baselineMonths !== null && acceleratedMonths !== null
+        ? Math.max(0, baselineMonths - acceleratedMonths)
+        : null;
+
+    return {
+      months: goal.months,
+      target: goal.target,
+      shortfall: goal.shortfall,
+      achieved: false,
+      hasNeeds: true,
+      status: acceleratedMonths !== null ? 'reachable' : 'unreachable',
+      baselineMonths: baselineMonths,
+      acceleratedMonths: acceleratedMonths,
+      monthsSaved: monthsSaved
+    };
+  }
+
+  function calculateEmergencySimulation(summary, extraMonthlyContribution) {
+    var safeSummary =
+      summary && summary.emergency && summary.emergency.goals ? summary : null;
+    var rawBalance = safeSummary ? toSafeNumber(safeSummary.balance) : 0;
+    var baselineMonthly = rawBalance > 0 ? Math.round(rawBalance) : 0;
+    var extraMonthly = toNonNegativeInt(extraMonthlyContribution);
+    var acceleratedMonthly = baselineMonthly + extraMonthly;
+
+    if (!safeSummary) {
+      return {
+        rawBalance: 0,
+        baselineMonthly: 0,
+        extraMonthly: extraMonthly,
+        acceleratedMonthly: acceleratedMonthly,
+        hasNeeds: false,
+        m3: simulateGoal(null, 0, acceleratedMonthly),
+        m6: simulateGoal(null, 0, acceleratedMonthly)
+      };
+    }
+
+    return {
+      rawBalance: Math.round(rawBalance),
+      baselineMonthly: baselineMonthly,
+      extraMonthly: extraMonthly,
+      acceleratedMonthly: acceleratedMonthly,
+      hasNeeds: safeSummary.emergency.hasNeeds,
+      m3: simulateGoal(safeSummary.emergency.goals.m3, baselineMonthly, acceleratedMonthly),
+      m6: simulateGoal(safeSummary.emergency.goals.m6, baselineMonthly, acceleratedMonthly)
+    };
+  }
+
+  function formatShortMonth(monthKey) {
+    if (typeof monthKey !== 'string' || monthKey.length !== 7) {
+      return String(monthKey || '');
+    }
+    return monthKey.slice(2, 4) + '/' + monthKey.slice(5, 7);
+  }
+
+  function calculateTrendSeries(store) {
+    if (!store || !store.months || typeof store.months !== 'object') {
+      return [];
+    }
+
+    var monthKeys = Object.keys(store.months)
+      .filter(function (k) {
+        return /^\d{4}-(0[1-9]|1[0-2])$/.test(k);
+      })
+      .sort();
+
+    var emergencyFund = toNonNegativeInt(store.emergencyFund);
+
+    return monthKeys.map(function (key) {
+      var monthData = store.months[key] || {};
+      var summary = calculateSummary({
+        monthlyIncome: monthData.monthlyIncome,
+        emergencyFund: emergencyFund,
+        records: monthData.records
+      });
+
+      return {
+        monthKey: key,
+        shortLabel: formatShortMonth(key),
+        monthlyIncome: summary.monthlyIncome,
+        totalExpense: summary.totalExpense,
+        balance: summary.balance,
+        savingsRate: summary.savingsRate,
+        savingsRateDisplay: summary.savingsRateDisplay
+      };
+    });
+  }
+
   global.BudgetCalc = {
     safePercent: safePercent,
     clamp: clamp,
     formatCurrency: formatCurrency,
     formatPercent: formatPercent,
-    calculateSummary: calculateSummary
+    calculateSummary: calculateSummary,
+    calculateEmergencySimulation: calculateEmergencySimulation,
+    calculateTrendSeries: calculateTrendSeries
   };
 })(window);
